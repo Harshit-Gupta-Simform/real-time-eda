@@ -140,3 +140,9 @@ test('GET /seats answers the total even before any count is known', async () => 
   assert.equal(r.status, 200);
   assert.deepEqual(await r.json(), { available: null, total: 10 });
 });
+
+test('demo-only routes do not exist when demo mode is off', async () => {
+  const token = await login(api.base, 'alice');
+  assert.equal((await post(api.base, '/demo/replay', { token })).status, 404);
+  assert.equal((await post(api.base, '/demo/stop', { token, body: { service: 'tickets', seconds: 5 } })).status, 404);
+});

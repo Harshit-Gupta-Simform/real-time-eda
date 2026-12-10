@@ -4,10 +4,14 @@ import { createHash, randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import jwt from 'jsonwebtoken';
-import { API_PORT, DEMO_MODE, TOTAL_SEATS } from '../shared/config.js';
+import { Server } from 'socket.io';
+import { API_PORT, DEMO_MODE, EVENT_ID, TOTAL_SEATS } from '../shared/config.js';
+import { listDead, replayDead } from '../shared/dead.js';
 import { openDb } from '../shared/db.js';
+import { startService } from '../shared/lanes.js';
 import { runIfMain } from '../shared/run.js';
 import { validateBooking } from './booking.js';
+import { isDone, nextStatus } from './status.js';
 
 const DDL = `
   CREATE TABLE IF NOT EXISTS bookings (id text PRIMARY KEY, user_id text NOT NULL, idem_key text NOT NULL, body_hash text NOT NULL, status text NOT NULL,
@@ -47,6 +51,10 @@ const userOf = (req) => {
     return null;
   }
 };
+
+const UNDO_COMMANDS = new Set(['tickets.void', 'payments.refund', 'seats.release']); // a dead-lettered undo = a booking that needs a human
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const live = (r) => ({ id: r.id, status: r.status, reason: r.reason, needsAttention: r.needs_attention }); // what the page is told on every change
 
 const shape = (r) => ({ id: r.id, status: r.status, totalCents: r.total_cents, attendees: r.attendees, reason: r.reason, needsAttention: r.needs_attention, createdAt: r.created_at });
 
@@ -99,6 +107,12 @@ export async function start({ port = API_PORT, demoMode = DEMO_MODE } = {}) {
       return { body: { available: row?.available ?? null, total: TOTAL_SEATS } };
     },
   };
+  if (demoMode) {
+    routes['POST /demo/replay'] = async (req) => { // puts every dead-lettered message back on its lane (and clears its simulated fault)
+      if (!userOf(req)) throw new HttpError(401, 'login first');
+      return { body: { replayed: await replayDead(service.redis) } };
+    };
+  }
 
   const server = createServer(async (req, res) => {
     const send = (status, body) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
@@ -125,14 +139,71 @@ export async function start({ port = API_PORT, demoMode = DEMO_MODE } = {}) {
       send(500, { error: 'internal error' });
     }
   });
+
+  // Socket.IO: the token is checked once per connection, before it is accepted. Identity comes from the token, never from what the client says.
+  const io = new Server(server);
+  io.use((socket, next) => {
+    try {
+      socket.data.user = jwt.verify(socket.handshake.auth?.token, SECRET, { algorithms: ['HS256'] }).sub;
+      next();
+    } catch {
+      next(new Error('unauthorized'));
+    }
+  });
+  io.on('connection', (socket) => socket.join(`user:${socket.data.user}`)); // a personal room: only this user's bookings are pushed here
+
+  // Every message on every lane passes through here (inside the inbox transaction). Status changes are saved; pushes to the browser happen after the commit.
+  const onMessage = async (c, emit, data, msg, ctx) => {
+    if (msg.type === 'seats.changed') {
+      await c.query('INSERT INTO seats_view VALUES ($1, $2) ON CONFLICT (event_id) DO UPDATE SET available = $2', [EVENT_ID, data.available]);
+      return ctx.after(() => io.emit('seats', { available: data.available }));
+    }
+    if (!data?.bookingId) return;
+    const [b] = (await c.query('SELECT * FROM bookings WHERE id = $1 FOR UPDATE', [data.bookingId])).rows;
+    if (!b) return;
+    const status = nextStatus(b.status, msg.type);
+    const reason = (msg.type === 'booking.cancelled' || msg.type === 'booking.rejected') && data.reason ? data.reason : b.reason;
+    const needsAttention = isDone(status) ? false : b.needs_attention;
+    const changed = status !== b.status || reason !== b.reason || needsAttention !== b.needs_attention;
+    if (changed) await c.query('UPDATE bookings SET status = $2, reason = $3, needs_attention = $4 WHERE id = $1', [b.id, status, reason, needsAttention]);
+    ctx.after(() => {
+      const room = io.to(`user:${b.user_id}`);
+      room.emit('log', { bookingId: b.id, at: new Date().toISOString(), type: msg.type, text: data.reason ? `${msg.type} (${data.reason})` : msg.type });
+      if (changed) room.emit('booking', live({ ...b, status, reason, needs_attention: needsAttention }));
+    });
+  };
+  const service = await startService({ name: 'api', copy: 'A', db, prefer: [0, 1, 2, 3], handlers: { '*': onMessage } });
+
+  // dead-lettered undo commands are noticed here: the booking is flagged so the page can say "needs attention"
+  let running = true;
+  const watcher = (async () => {
+    while (running) {
+      try {
+        for (const e of await listDead(service.redis)) {
+          if (!UNDO_COMMANDS.has(e.type)) continue;
+          const [b] = await q(`UPDATE bookings SET needs_attention = true WHERE id = $1 AND NOT needs_attention AND status NOT IN ('CONFIRMED', 'CANCELLED', 'REJECTED') RETURNING *`, [e.key]);
+          if (b) io.to(`user:${b.user_id}`).emit('booking', live(b));
+        }
+      } catch (err) {
+        if (running) console.log(`  api            dead-letter check failed: ${err.message}`);
+      }
+      await sleep(500);
+    }
+  })();
+
   await new Promise((resolve) => server.listen(port, resolve));
 
   return {
     db,
+    io,
     port: server.address().port,
     stop: async () => {
+      running = false;
+      await watcher;
+      await service.stop();
+      io.disconnectSockets(true);
       server.closeAllConnections();
-      await new Promise((resolve) => server.close(resolve));
+      await new Promise((resolve) => io.close(resolve)); // also closes the HTTP server
       await db.close();
     },
   };
