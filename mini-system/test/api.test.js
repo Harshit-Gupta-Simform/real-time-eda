@@ -147,3 +147,25 @@ test('demo-only routes do not exist when demo mode is off', async () => {
   assert.equal((await post(api.base, '/demo/replay', { token })).status, 404);
   assert.equal((await post(api.base, '/demo/stop', { token, body: { service: 'tickets', seconds: 5 } })).status, 404);
 });
+
+test('a JSON body that is not an object is a 400, never a 500', async () => {
+  const token = await login(demo.base, 'alice');
+  for (const raw of ['null', '[]', '"text"', '42']) {
+    assert.equal((await post(demo.base, '/login', { raw })).status, 400, `login ${raw}`);
+    assert.equal((await post(demo.base, '/bookings', { token, key: 'np-1', raw })).status, 400, `bookings ${raw}`);
+    assert.equal((await post(demo.base, '/demo/stop', { token, raw })).status, 400, `stop ${raw}`);
+  }
+});
+
+test('a body over the limit is a 413 even when it is huge', async () => {
+  const token = await login(api.base, 'alice');
+  assert.equal((await post(api.base, '/bookings', { token, key: 'huge-1', raw: 'x'.repeat(2_000_000) })).status, 413);
+  assert.equal((await post(api.base, '/login', { raw: 'x'.repeat(2_000_000) })).status, 413);
+});
+
+test('POST /demo/replay checks its body like every other POST', async () => {
+  const token = await login(demo.base, 'alice');
+  assert.equal((await post(demo.base, '/demo/replay', { token, raw: '{nope' })).status, 400);
+  assert.equal((await post(demo.base, '/demo/replay', { token, raw: 'x'.repeat(20_000) })).status, 413);
+  assert.equal((await post(demo.base, '/demo/replay', { token })).status, 200);
+});

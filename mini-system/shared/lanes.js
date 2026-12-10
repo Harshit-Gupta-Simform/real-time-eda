@@ -33,10 +33,12 @@ export async function startService({ name, copy, db, prefer = [], handlers }) {
 
   let running = true;
   const owned = new Set();
+  const generation = new Map(); // lane -> token of the CURRENT ownership; loops started under an older token stop (a lost-then-retaken lease must not leave two loops on one lane)
   const loops = new Set();
   const lastError = new Map(); // stream entry id -> why the last attempt failed (for the dead-letter reason)
-  // asked before every event: do I still own this lane? (a copy that was cut off finds out here)
-  const stillMine = async (k) => running && (await redis.get(leaseKey(name, k))) === consumer;
+  // asked before every event: do I still own this lane, and is this loop the one started for the current ownership? (a copy that was cut off finds out here)
+  const stillMine = async (k, token) => running && generation.get(k) === token && (await redis.get(leaseKey(name, k))) === consumer;
+  const release = (k, token) => { if (generation.get(k) === token) { generation.delete(k); owned.delete(k); } };
 
   async function deadLetter(c, stream, k, m, reason) {
     await c.xAdd(DEAD_KEY, '*', { ...m.message, service: name, lane: String(k), reason });
@@ -74,12 +76,12 @@ export async function startService({ name, copy, db, prefer = [], handlers }) {
     lastError.delete(m.id);
   }
 
-  async function laneLoop(k) {
+  async function laneLoop(k, token) {
     const c = redis.duplicate(); // own connection: a blocking read freezes a shared one
     await c.connect();
     const stream = laneKey(k);
     try {
-      while (await stillMine(k)) {
+      while (await stillMine(k, token)) {
         try {
           let batch = (await c.xAutoClaim(stream, name, consumer, CLAIM_IDLE_MS, '0-0', { COUNT: 10 })).messages.filter(Boolean); // unfinished events first
           if (!batch.length) {
@@ -87,7 +89,7 @@ export async function startService({ name, copy, db, prefer = [], handlers }) {
             batch = ((await c.xReadGroup(name, consumer, { key: stream, id: '>' }, { COUNT: 1, BLOCK: 100 }))?.[0].messages ?? []).filter(Boolean);
           }
           for (const m of batch) {
-            if (!(await stillMine(k))) break;
+            if (!(await stillMine(k, token))) break;
             await handle(c, stream, k, m);
           }
         } catch (err) {
@@ -95,14 +97,14 @@ export async function startService({ name, copy, db, prefer = [], handlers }) {
         }
       }
     } finally {
-      owned.delete(k);
+      release(k, token);
       await c.quit().catch(() => {});
     }
   }
 
   // Publishes the outbox rows of lane k. Only the lane's owner does this, so rows go out in id order.
-  async function relayLoop(k) {
-    while (await stillMine(k)) {
+  async function relayLoop(k, token) {
+    while (await stillMine(k, token)) {
       try {
         await db.tx(async (cl) => {
           const { rows } = await cl.query('SELECT id, event_id, type, key, data FROM outbox WHERE lane = $1 AND published_at IS NULL ORDER BY id LIMIT 50 FOR UPDATE', [k]);
@@ -125,18 +127,20 @@ export async function startService({ name, copy, db, prefer = [], handlers }) {
       try {
         for (let k = 0; k < LANES && running; k++) {
           if (owned.has(k)) {
-            if (!(await redis.eval(RENEW, { keys: [leaseKey(name, k)], arguments: [consumer, String(LEASE_TTL_MS)] }))) { owned.delete(k); say(`lost lane ${k}`); }
+            if (!(await redis.eval(RENEW, { keys: [leaseKey(name, k)], arguments: [consumer, String(LEASE_TTL_MS)] }))) { owned.delete(k); generation.delete(k); say(`lost lane ${k}`); }
             continue;
           }
           if (await redis.exists(leaseKey(name, k))) { freeSince.delete(k); continue; }
           if (!freeSince.has(k)) freeSince.set(k, Date.now());
           if (!prefer.includes(k) && Date.now() - freeSince.get(k) < GRACE_MS) continue; // favourites at once, other lanes only if left free for a while
           if (await redis.set(leaseKey(name, k), consumer, { NX: true, PX: LEASE_TTL_MS })) {
+            const token = {};
+            generation.set(k, token);
             owned.add(k);
             freeSince.delete(k);
             say(`took lane ${k}`);
-            track(laneLoop(k).catch((err) => say(`lane ${k} stopped: ${err.message}`)));
-            track(relayLoop(k));
+            track(laneLoop(k, token).catch((err) => say(`lane ${k} stopped: ${err.message}`)));
+            track(relayLoop(k, token));
           }
         }
       } catch (err) {

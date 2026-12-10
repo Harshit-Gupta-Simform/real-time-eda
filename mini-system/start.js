@@ -79,7 +79,7 @@ const state = () => ({
 });
 
 let control;
-if (DEMO) {
+const controlReady = !DEMO ? Promise.resolve() : new Promise((resolve, reject) => {
   control = createServer(async (req, res) => {
     const send = (status, body) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
     if (req.method === 'GET' && req.url === '/state') return send(200, state());
@@ -95,8 +95,9 @@ if (DEMO) {
     }
     send(404, { error: 'not found' });
   });
-  control.listen(CONTROL_PORT, '127.0.0.1');
-}
+  control.once('error', reject);
+  control.listen(CONTROL_PORT, '127.0.0.1', resolve);
+});
 
 async function shutdown() {
   if (shuttingDown) return;
@@ -110,5 +111,11 @@ async function shutdown() {
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
 
+try {
+  await controlReady; // a second launcher must fail here, before it starts six processes of its own
+} catch (err) {
+  console.error(`cannot listen on 127.0.0.1:${CONTROL_PORT} (${err.code ?? err.message}): is mini-system already running?`);
+  process.exit(1);
+}
 DEFS.forEach(spawnChild);
 console.log(`mini-system: ${DEFS.length} processes started${DEMO ? ' (demo mode: simulate box and stop control are on)' : ''}`);

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { createClient } from 'redis';
 
-const { DEAD_KEY, REDIS_URL, faultKey, laneKey, laneOf } = await import('../shared/config.js');
+const { DEAD_KEY, REDIS_URL, faultKey, laneKey, laneOf, leaseKey } = await import('../shared/config.js');
 const { openDb } = await import('../shared/db.js');
 const { startService } = await import('../shared/lanes.js');
 const { listDead, replayDead } = await import('../shared/dead.js');
@@ -215,5 +215,34 @@ test('stopping a service twice is harmless', async () => {
   const w = await worker('w11');
   await w.service.stop();
   await w.service.stop();
+  await w.stop();
+});
+
+test('a copy that loses its lease and gets it back still runs ONE loop per lane, so messages stay one at a time and in order', async () => {
+  let active = 0;
+  let maxActive = 0;
+  const done = [];
+  const handlers = {
+    'a.b': async (c, emit, data, msg) => {
+      if (!msg.key.startsWith('t12-')) return;
+      active++;
+      maxActive = Math.max(maxActive, active);
+      await sleep(data.slow ? 500 : 100);
+      done.push(data.n);
+      active--;
+    },
+  };
+  const w = await worker('w12', { handlers });
+  const key = keyOnLane('t12', 0);
+  await until(() => w.service.owned().includes(0), 'lane 0 owned');
+  await w.db.tx(async (c, emit) => emit('a.b', key, { n: 0, slow: true }));
+  await until(() => active === 1, 'the slow message to be in progress');
+  await redis.del(leaseKey('w12', 0)); // as if the lease expired during a pause: the copy loses the lane while busy, then takes it back
+  await sleep(700);
+  assert.ok(w.service.owned().includes(0), 'the copy should have taken its lane back');
+  await w.db.tx(async (c, emit) => { for (let n = 1; n <= 6; n++) await emit('a.b', key, { n }); });
+  await until(() => done.length === 7, 'all messages handled', 8000);
+  assert.equal(maxActive, 1, 'two loops read the same lane at the same time');
+  assert.deepEqual(done, [0, 1, 2, 3, 4, 5, 6]);
   await w.stop();
 });

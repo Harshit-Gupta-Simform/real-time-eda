@@ -42,5 +42,5 @@ Open two browser tabs and book the last seats at the same time: one wins, the ot
 ## Known gaps (on purpose)
 
 Redis runs without persistence (a Redis restart loses the lanes); old events and rows are never cleaned; the number of lanes cannot change;
-a stuck undo only shows "needs attention" (no alert); a Redis lease cannot fully fence a frozen process (the inbox and the gap check are the safety net);
+a stuck undo only shows "needs attention" (no alert); a Redis lease cannot fully fence a frozen process (the inbox, the provider's idempotency key and the saga's stale-reply checks are the safety net; there is no version or gap check in this system);
 the simulate box and demo routes only exist in demo mode.

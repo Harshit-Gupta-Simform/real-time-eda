@@ -26,3 +26,10 @@ test('a finished booking never changes again', () => {
     for (const type of ['seats.held', 'payments.refund', 'booking.cancelled', 'booking.confirmed']) assert.equal(nextStatus(done, type), done);
   }
 });
+
+test('once a booking is CANCELLING, late forward replies cannot move it forward again', () => {
+  for (const type of ['seats.held', 'payment.succeeded', 'booking.confirmed']) assert.equal(nextStatus('CANCELLING', type), 'CANCELLING', type);
+  assert.equal(nextStatus('CANCELLING', 'tickets.void'), 'CANCELLING');
+  assert.equal(nextStatus('CANCELLING', 'booking.cancelled'), 'CANCELLED');
+  assert.equal(nextStatus('CANCELLING', 'booking.rejected'), 'REJECTED');
+});

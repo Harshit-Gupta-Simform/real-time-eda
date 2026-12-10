@@ -1,6 +1,7 @@
 import './ns.js'; // first: sets MINI_NS, which the launcher and every process inherit
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { io } from 'socket.io-client';
 import { bootSystem, until } from './helpers.js';
 
@@ -64,6 +65,18 @@ test('the API forwards stop requests and tells connected pages', async () => {
   await until(() => events.some((e) => e.name === 'service' && e.service === 'seats' && e.stopped === false), 'the restart to be pushed', 10000);
   assert.ok(events.some((e) => e.name === 'log' && e.text === 'demo: seats is back'));
   socket.close();
+});
+
+test('a second launcher on a taken control port stops at once and starts no services', async () => {
+  const second = spawn(process.execPath, ['start.js'], { cwd: new URL('..', import.meta.url).pathname, env: { ...process.env, API_PORT: '3102', CONTROL_PORT: '3101', DEMO_MODE: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  let out = '';
+  second.stdout.on('data', (d) => { out += d; });
+  second.stderr.on('data', (d) => { out += d; });
+  const code = await Promise.race([new Promise((r) => second.on('exit', r)), new Promise((r) => setTimeout(() => { second.kill('SIGKILL'); r('hung'); }, 8000))]);
+  assert.equal(code, 1, out);
+  assert.match(out, /3101/);
+  assert.doesNotMatch(out, /processes started/); // it must fail BEFORE spawning anything
+  assert.equal((await fetch('http://127.0.0.1:3102/seats').catch(() => null)), null); // no api of the second launcher is running
 });
 
 test('SIGTERM to the launcher stops every process', async () => {

@@ -28,6 +28,10 @@ class HttpError extends Error {
 }
 
 async function readJson(req) {
+  if (Number(req.headers['content-length']) > MAX_BODY) { // refuse up front: no need to read a huge upload
+    req.resume();
+    throw new HttpError(413, 'body too large');
+  }
   let size = 0;
   const chunks = [];
   for await (const chunk of req) {
@@ -36,11 +40,14 @@ async function readJson(req) {
     else if (size > 1_000_000) req.destroy(); // do not keep reading a huge upload
   }
   if (size > MAX_BODY) throw new HttpError(413, 'body too large');
+  let body;
   try {
-    return JSON.parse(Buffer.concat(chunks).toString() || '{}');
+    body = JSON.parse(Buffer.concat(chunks).toString() || '{}');
   } catch {
     throw new HttpError(400, 'body is not valid JSON');
   }
+  if (body === null || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, 'body must be a JSON object');
+  return body;
 }
 
 const userOf = (req) => {
@@ -114,6 +121,7 @@ export async function start({ port = API_PORT, demoMode = DEMO_MODE } = {}) {
   if (demoMode) {
     routes['POST /demo/replay'] = async (req) => { // puts every dead-lettered message back on its lane (and clears its simulated fault)
       if (!userOf(req)) throw new HttpError(401, 'login first');
+      await readJson(req); // the body is not used, but it is checked like on every other POST
       return { body: { replayed: await replayDead(service.redis) } };
     };
     routes['POST /demo/stop'] = async (req) => { // the launcher does the killing; this only checks the request and forwards it
@@ -155,7 +163,10 @@ export async function start({ port = API_PORT, demoMode = DEMO_MODE } = {}) {
       const { status = 200, body } = await route(req);
       send(status, body);
     } catch (err) {
-      if (err instanceof HttpError) return send(err.status, { error: err.message, ...(err.errors ? { errors: err.errors } : {}) });
+      if (err instanceof HttpError) {
+        if (err.status === 413) res.setHeader('connection', 'close'); // whatever is still being uploaded is not wanted
+        return send(err.status, { error: err.message, ...(err.errors ? { errors: err.errors } : {}) });
+      }
       console.error(err);
       send(500, { error: 'internal error' });
     }
