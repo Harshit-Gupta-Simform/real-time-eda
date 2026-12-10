@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import jwt from 'jsonwebtoken';
 import { Server } from 'socket.io';
-import { API_PORT, DEMO_MODE, EVENT_ID, TOTAL_SEATS } from '../shared/config.js';
+import { API_PORT, CONTROL_PORT, DEMO_MODE, EVENT_ID, TOTAL_SEATS } from '../shared/config.js';
 import { listDead, replayDead } from '../shared/dead.js';
 import { openDb } from '../shared/db.js';
 import { startService } from '../shared/lanes.js';
@@ -53,6 +53,8 @@ const userOf = (req) => {
 };
 
 const UNDO_COMMANDS = new Set(['tickets.void', 'payments.refund', 'seats.release']); // a dead-lettered undo = a booking that needs a human
+const STOPPABLE = ['seats', 'tickets', 'orchestrator', 'payments']; // never the api: it serves the page
+const STOP_SECONDS = [5, 10, 20];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const live = (r) => ({ id: r.id, status: r.status, reason: r.reason, needsAttention: r.needs_attention }); // what the page is told on every change
 
@@ -107,11 +109,30 @@ export async function start({ port = API_PORT, demoMode = DEMO_MODE } = {}) {
       return { body: { available: row?.available ?? null, total: TOTAL_SEATS } };
     },
   };
+  let stopped = {}; // services the launcher currently holds down: service -> ms to go (polled)
+  const requested = new Map(); // service -> who asked and for how long, to tell them when it is back
   if (demoMode) {
     routes['POST /demo/replay'] = async (req) => { // puts every dead-lettered message back on its lane (and clears its simulated fault)
       if (!userOf(req)) throw new HttpError(401, 'login first');
       return { body: { replayed: await replayDead(service.redis) } };
     };
+    routes['POST /demo/stop'] = async (req) => { // the launcher does the killing; this only checks the request and forwards it
+      const user = userOf(req);
+      if (!user) throw new HttpError(401, 'login first');
+      const { service: target, seconds } = await readJson(req);
+      if (!STOPPABLE.includes(target) || !STOP_SECONDS.includes(seconds)) throw new HttpError(400, `service must be one of ${STOPPABLE.join(', ')} and seconds one of ${STOP_SECONDS.join(', ')}`);
+      let out;
+      try {
+        const r = await fetch(`http://127.0.0.1:${CONTROL_PORT}/stop`, { method: 'POST', body: JSON.stringify({ service: target, seconds }), signal: AbortSignal.timeout(2000) });
+        if (!r.ok) throw new Error(`launcher answered ${r.status}`);
+        out = await r.json();
+      } catch {
+        throw new HttpError(502, 'the launcher did not answer');
+      }
+      if (!out.ignored) requested.set(target, { user, seconds });
+      return { body: out };
+    };
+    routes['GET /demo/state'] = async () => ({ body: { stopped: Object.keys(stopped) } });
   }
 
   const server = createServer(async (req, res) => {
@@ -191,6 +212,25 @@ export async function start({ port = API_PORT, demoMode = DEMO_MODE } = {}) {
     }
   })();
 
+  // demo mode: watch which services the launcher holds down, tell every page, and tell whoever asked when the service is back
+  const stateWatcher = (async () => {
+    while (running && demoMode) {
+      try {
+        const next = (await (await fetch(`http://127.0.0.1:${CONTROL_PORT}/state`, { signal: AbortSignal.timeout(1000) })).json()).stopped;
+        for (const svc of STOPPABLE) {
+          const now = svc in next;
+          const was = svc in stopped;
+          const ask = requested.get(svc);
+          const tell = (text) => ask && io.to(`user:${ask.user}`).emit('log', { bookingId: null, at: new Date().toISOString(), type: 'demo', text });
+          if (now && !was) { io.emit('service', { service: svc, stopped: true, seconds: ask?.seconds }); tell(`demo: ${svc} stopped for ${ask?.seconds}s`); }
+          if (!now && was) { io.emit('service', { service: svc, stopped: false }); tell(`demo: ${svc} is back`); requested.delete(svc); }
+        }
+        stopped = next;
+      } catch { /* no launcher: nothing to watch */ }
+      await sleep(500);
+    }
+  })();
+
   await new Promise((resolve) => server.listen(port, resolve));
 
   return {
@@ -199,7 +239,7 @@ export async function start({ port = API_PORT, demoMode = DEMO_MODE } = {}) {
     port: server.address().port,
     stop: async () => {
       running = false;
-      await watcher;
+      await Promise.all([watcher, stateWatcher]);
       await service.stop();
       io.disconnectSockets(true);
       server.closeAllConnections();

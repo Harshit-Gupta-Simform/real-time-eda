@@ -146,13 +146,14 @@ export async function startService({ name, copy, db, prefer = [], handlers }) {
     }
   })();
 
-  const shutdown = async (release) => {
+  let closing;
+  const shutdown = (release) => closing ??= (async () => { // runs once, however often it is asked (Ctrl+C reaches a child twice: from the terminal and from the launcher)
     running = false;
     await control;
     await Promise.all(loops);
     if (release) for (let k = 0; k < LANES; k++) await redis.eval(RELEASE, { keys: [leaseKey(name, k)], arguments: [consumer] }); // only deletes leases that are still mine
     await redis.quit();
-  };
+  })();
   return {
     redis,
     owned: () => [...owned].sort((a, b) => a - b),

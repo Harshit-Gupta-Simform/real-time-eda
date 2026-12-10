@@ -210,3 +210,10 @@ test('replayDead re-publishes dead entries with the same event id, empties the d
   assert.equal(await redis.get(faultKey('cleared', key)), '1');
   await w.stop();
 });
+
+test('stopping a service twice is harmless', async () => {
+  const w = await worker('w11');
+  await w.service.stop();
+  await w.service.stop();
+  await w.stop();
+});

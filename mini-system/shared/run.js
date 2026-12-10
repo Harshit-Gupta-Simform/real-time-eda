@@ -5,10 +5,11 @@ export function runIfMain(importMetaUrl, start) {
   if (!process.argv[1] || importMetaUrl !== pathToFileURL(process.argv[1]).href) return;
   start()
     .then((service) => {
-      const quit = async () => {
+      let quitting;
+      const quit = () => quitting ??= (async () => { // once only: Ctrl+C reaches this process from the terminal AND from the launcher
         await service.stop();
         process.exit(0);
-      };
+      })();
       process.on('SIGTERM', quit);
       process.on('SIGINT', quit);
     })
