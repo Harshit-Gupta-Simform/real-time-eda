@@ -106,7 +106,7 @@ export async function start({ port = API_PORT, demoMode = DEMO_MODE } = {}) {
     },
     'GET /seats': async () => {
       const [row] = await q('SELECT available FROM seats_view LIMIT 1');
-      return { body: { available: row?.available ?? null, total: TOTAL_SEATS } };
+      return { body: { available: row?.available ?? null, total: TOTAL_SEATS, demo: demoMode } };
     },
   };
   let stopped = {}; // services the launcher currently holds down: service -> ms to go (polled)

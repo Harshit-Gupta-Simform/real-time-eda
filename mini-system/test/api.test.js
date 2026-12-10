@@ -138,7 +138,8 @@ test('simulate flags are ignored when demo mode is off or when not exactly true'
 test('GET /seats answers the total even before any count is known', async () => {
   const r = await get(api.base, '/seats');
   assert.equal(r.status, 200);
-  assert.deepEqual(await r.json(), { available: null, total: 10 });
+  assert.deepEqual(await r.json(), { available: null, total: 10, demo: false }); // `demo` tells the page whether to show the simulate box
+  assert.equal((await (await get(demo.base, '/seats')).json()).demo, true);
 });
 
 test('demo-only routes do not exist when demo mode is off', async () => {
