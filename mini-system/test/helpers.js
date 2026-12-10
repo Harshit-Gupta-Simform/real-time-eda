@@ -1,5 +1,7 @@
 // Helpers for tests that run the WHOLE system as real processes (npm start).
 import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { io } from 'socket.io-client';
 import { cleanup } from './ns.js';
 
 const ROOT = new URL('..', import.meta.url).pathname;
@@ -46,4 +48,23 @@ export async function bootSystem({ apiPort = 3100, controlPort = 3101 } = {}) {
     return code;
   })();
   return { base, control, state, stop, output: () => output };
+}
+
+// ───────────── talking to the API like a browser would ─────────────
+export const login = async (base, user) => (await (await fetch(`${base}/login`, { method: 'POST', body: JSON.stringify({ user }) })).json()).token;
+
+export const book = (base, token, body, key = randomUUID()) =>
+  fetch(`${base}/bookings`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}`, 'idempotency-key': key }, body: JSON.stringify(body) });
+
+export const getBooking = async (base, token, id) => (await fetch(`${base}/bookings/${id}`, { headers: { authorization: `Bearer ${token}` } })).json();
+export const seatsLeft = async (base) => (await (await fetch(`${base}/seats`)).json()).available;
+export const guests = (n) => Array.from({ length: n }, (_, i) => ({ name: `Guest ${i + 1}` }));
+
+// a socket that records everything the server pushes: { name: 'log' | 'booking' | 'seats' | 'service', ...payload }
+export async function watch(base, token) {
+  const socket = io(base, { auth: { token }, reconnection: false });
+  const events = [];
+  for (const name of ['log', 'booking', 'seats', 'service']) socket.on(name, (e) => events.push({ name, ...e }));
+  await new Promise((resolve, reject) => { socket.on('connect', resolve); socket.on('connect_error', reject); });
+  return { events, until: (pred, what, ms) => until(() => events.some(pred), what, ms), close: () => socket.close() };
 }
