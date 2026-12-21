@@ -146,6 +146,7 @@ test('demo-only routes do not exist when demo mode is off', async () => {
   const token = await login(api.base, 'alice');
   assert.equal((await post(api.base, '/demo/replay', { token })).status, 404);
   assert.equal((await post(api.base, '/demo/stop', { token, body: { service: 'tickets', seconds: 5 } })).status, 404);
+  assert.equal((await post(api.base, '/demo/reset-seats', { token })).status, 404);
 });
 
 test('a JSON body that is not an object is a 400, never a 500', async () => {
@@ -168,4 +169,11 @@ test('POST /demo/replay checks its body like every other POST', async () => {
   assert.equal((await post(demo.base, '/demo/replay', { token, raw: '{nope' })).status, 400);
   assert.equal((await post(demo.base, '/demo/replay', { token, raw: 'x'.repeat(20_000) })).status, 413);
   assert.equal((await post(demo.base, '/demo/replay', { token })).status, 200);
+});
+
+test('POST /demo/reset-seats needs a login and is accepted in demo mode', async () => {
+  assert.equal((await post(demo.base, '/demo/reset-seats', {})).status, 401);
+  const token = await login(demo.base, 'alice');
+  assert.equal((await post(demo.base, '/demo/reset-seats', { token, raw: '{nope' })).status, 400);
+  assert.equal((await post(demo.base, '/demo/reset-seats', { token })).status, 202);
 });

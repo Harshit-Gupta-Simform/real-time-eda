@@ -58,6 +58,7 @@
         <select id="secs"><option>5</option><option>10</option><option>20</option></select><span>seconds</span>
         <button id="stop">Stop</button>
         <button id="replay">Replay failed messages</button>
+        <button id="reset-seats">Reset seats</button>
         <span id="stopped"></span>
       </div>
     </div>
@@ -69,7 +70,7 @@
     <h2>Booking <span id="bid" class="mute"></span></h2>
     <div class="steps" id="steps"></div>
     <div id="reason" class="mute"></div>
-    <h2 style="margin-top:12px">Event log (live)</h2>
+    <h2 style="margin-top:12px">Event log (live) <button id="clear-log">Clear log</button></h2>
     <div id="log"></div>
   </section>
 
@@ -147,6 +148,11 @@ function showStopped() { $('stopped').replaceChildren(...[...stopped].map((s) =>
 $('stop').onclick = async () => {
   const res = await api('/demo/stop', { method: 'POST', body: { service: $('svc').value, seconds: Number($('secs').value) } });
   $('msg').textContent = res.status === 200 ? '' : (res.body.error ?? 'could not stop it');
+};
+$('clear-log').onclick = () => $('log').replaceChildren();
+$('reset-seats').onclick = async () => {
+  const res = await api('/demo/reset-seats', { method: 'POST' });
+  $('msg').textContent = res.status === 202 ? '' : (res.body.error ?? 'could not reset the seats');
 };
 $('replay').onclick = async () => {
   const res = await api('/demo/replay', { method: 'POST' });

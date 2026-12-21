@@ -3,7 +3,7 @@ import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createClient } from 'redis';
 
-const { EVENT_ID, REDIS_URL, faultKey } = await import('../shared/config.js');
+const { EVENT_ID, REDIS_URL, TOTAL_SEATS, faultKey } = await import('../shared/config.js');
 const { listDead, replayDead } = await import('../shared/dead.js');
 const { makeProbe } = await import('./probe.js');
 const seats = await import('../seats/index.js');
@@ -55,6 +55,22 @@ test('seats: hold 2 replies seats.held and announces the new count with seats.ch
   await reply(p, 'seats.held', 's1-a');
   await p.waitFor((m) => m.type === 'seats.changed' && m.key === EVENT_ID && m.data.available === before - 2);
   assert.equal(await available(s), before - 2);
+  await p.stop();
+  await s.stop();
+});
+
+test('seats: reset puts every seat back and a late release of an old hold cannot add seats beyond the total', async () => {
+  const s = await boot(seats);
+  const p = await probe('pr1r');
+  await p.send('seats.hold', 's1r-a', cmd('s1r-a', { seats: 3 }));
+  await reply(p, 'seats.held', 's1r-a');
+  const resetId = p.seen.length;
+  await p.send('seats.reset', EVENT_ID, {}); // a new probe also sees old history: only count what comes after
+  await until(async () => p.seen.slice(resetId).some((m) => m.type === 'seats.changed' && m.data.available === TOTAL_SEATS), 'seats.changed after the reset');
+  assert.equal(await available(s), TOTAL_SEATS);
+  await p.send('seats.release', 's1r-a', cmd('s1r-a', { seats: 3 })); // a saga that was in flight undoes its old hold
+  await reply(p, 'seats.released', 's1r-a');
+  assert.equal(await available(s), TOTAL_SEATS);
   await p.stop();
   await s.stop();
 });

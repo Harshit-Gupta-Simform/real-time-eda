@@ -21,6 +21,11 @@ export async function start({ copy = 'A' } = {}) {
   });
 
   const handlers = {
+    'seats.reset': async (c, emit) => { // demo only: every seat back. Old holds are marked RELEASED so a late release of one cannot add seats beyond the total.
+      await c.query(`UPDATE holds SET status = 'RELEASED' WHERE status = 'HELD'`);
+      await c.query('UPDATE inventory SET available = $1 WHERE event_id = $2', [TOTAL_SEATS, EVENT_ID]);
+      await announce(c, emit);
+    },
     'seats.hold': async (c, emit, d) => {
       if (await row(c, 'SELECT 1 FROM holds WHERE booking_id = $1', [d.bookingId])) return; // already decided (maybe released first)
       const ok = await row(c, 'UPDATE inventory SET available = available - $1 WHERE event_id = $2 AND available >= $1 RETURNING available', [d.seats, EVENT_ID]);

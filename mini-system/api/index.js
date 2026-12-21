@@ -124,6 +124,12 @@ export async function start({ port = API_PORT, demoMode = DEMO_MODE } = {}) {
       await readJson(req); // the body is not used, but it is checked like on every other POST
       return { body: { replayed: await replayDead(service.redis) } };
     };
+    routes['POST /demo/reset-seats'] = async (req) => { // asks the seats service (the owner of the count) to put every seat back
+      if (!userOf(req)) throw new HttpError(401, 'login first');
+      await readJson(req);
+      await db.tx(async (c, emit) => emit('seats.reset', EVENT_ID, {}));
+      return { status: 202, body: { ok: true } };
+    };
     routes['POST /demo/stop'] = async (req) => { // the launcher does the killing; this only checks the request and forwards it
       const user = userOf(req);
       if (!user) throw new HttpError(401, 'login first');
