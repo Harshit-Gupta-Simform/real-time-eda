@@ -1,0 +1,14 @@
+{
+  "name": "replay-wall",
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "start": "node start.js",
+    "reset": "node reset.js",
+    "bench": "node bench.js",
+    "test": "node --test --test-concurrency=1 \"test/**/*.test.js\""
+  },
+  "dependencies": {
+    "redis": "^6.4.0"
+  }
+}

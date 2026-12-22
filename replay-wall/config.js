@@ -1,0 +1,18 @@
+// Every constant and key name of the Replay Wall in one place. Env vars: RW_NS, REDIS_URL, INGEST_PORT.
+const env = process.env;
+
+export const NS = env.RW_NS ?? 'rw'; // prefix of every Redis key: tests use their own, so they never touch a running system
+if (!/^[a-z0-9_]+$/.test(NS)) throw new Error('RW_NS may only contain lowercase letters, digits and _');
+
+export const REDIS_URL = env.REDIS_URL ?? 'redis://localhost:6380';
+export const INGEST_PORT = Number(env.INGEST_PORT) || 4000;
+
+export const SIZE = 512; // the canvas is SIZE x SIZE pixels
+export const COLORS = 16; // colors 0..15, one byte per pixel
+
+export const key = {
+  stream: `${NS}:log`, // the event log: the source of truth
+  canvas: `${NS}:canvas`, // current canvas: a string of SIZE*SIZE bytes, one per pixel
+  applied: `${NS}:applied`, // id of the last log entry applied to the canvas (written together with the canvas)
+  stats: `${NS}:stats`, // projector numbers for the control room and the benchmark
+};
