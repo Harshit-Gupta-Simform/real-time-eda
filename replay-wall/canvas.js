@@ -21,3 +21,12 @@ export async function loadCanvas(redis) {
   if (raw) raw.copy(canvas);
   return canvas;
 }
+
+/** The live canvas and the log id it is up to, read in one step so the projector cannot change one between the two reads. */
+export async function readConsistent(redis) {
+  const bin = redis.withCommandOptions({ typeMapping: { [RESP_TYPES.BLOB_STRING]: Buffer } });
+  const [raw, applied] = await bin.eval(`return {redis.call('GET', KEYS[1]), redis.call('GET', KEYS[2])}`, { keys: [key.canvas, key.applied] });
+  const canvas = emptyCanvas();
+  if (raw) raw.copy(canvas);
+  return { canvas, appliedId: applied ? applied.toString() : '0-0' };
+}

@@ -34,8 +34,10 @@ export async function startIngest({ port = 0, url } = {}) {
         const problem = validateEvent(batch[i]);
         if (problem) return reply(res, 400, { error: `event ${i}: ${problem}` });
       }
-      // only the known fields are stored; commands on one connection run in the order they are sent, so the batch keeps its order
-      await Promise.all(batch.map(({ type, v, eventId, ts, x, y, color }) => redis.xAdd(key.stream, '*', { e: JSON.stringify({ type, v, eventId, ts, x, y, color }) })));
+      // one transaction: the batch is stored completely or not at all, in order. Only the known fields are stored.
+      const tx = redis.multi();
+      for (const { type, v, eventId, ts, x, y, color } of batch) tx.xAdd(key.stream, '*', { e: JSON.stringify({ type, v, eventId, ts, x, y, color }) });
+      await tx.exec();
       reply(res, 202, { accepted: batch.length });
     } catch (err) {
       console.error(`ingest: ${err.message}`);

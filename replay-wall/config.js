@@ -15,4 +15,6 @@ export const key = {
   canvas: `${NS}:canvas`, // current canvas: a string of SIZE*SIZE bytes, one per pixel
   applied: `${NS}:applied`, // id of the last log entry applied to the canvas (written together with the canvas)
   stats: `${NS}:stats`, // projector numbers for the control room and the benchmark
+  snapshotIndex: `${NS}:snaps`, // sorted set of snapshot ids, scored by the millisecond of the id
+  snapshotPrefix: `${NS}:snap:`, // <prefix><log id> holds the full canvas as it was after that log entry
 };
