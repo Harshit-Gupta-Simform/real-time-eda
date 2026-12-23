@@ -17,9 +17,12 @@ export function auditEvents(entries, manifest, { pixelFor } = {}) {
   const maybe = new Set(manifest.maybe ?? []);
   const lastSeq = new Map(); // bot -> highest sequence seen so far
   let duplicated = 0, outOfOrder = 0, unexpected = 0, unreadable = 0, corrupted = 0;
+  const versions = {}; // how many readable entries were written in each version
   for (const { event } of entries) {
     if (event === null) { unreadable++; continue; }
     const { eventId } = event;
+    const written = event.originalV ?? event.v;
+    if (written !== undefined) versions[written] = (versions[written] ?? 0) + 1;
     if (typeof eventId !== 'string' || !eventId.includes(':')) { unexpected++; continue; }
     if (seen.has(eventId)) { duplicated++; continue; }
     seen.add(eventId);
@@ -30,7 +33,8 @@ export function auditEvents(entries, manifest, { pixelFor } = {}) {
     else lastSeq.set(bot, seq);
     if (pixelFor) {
       const want = pixelFor(bot, seq);
-      if (event.x !== want.x || event.y !== want.y || event.color !== want.color) corrupted++;
+      const layerWrong = want.layer !== undefined && event.layer !== (event.originalV === 2 ? want.layer : 0); // a v1 event reads as layer 0
+      if (event.x !== want.x || event.y !== want.y || event.color !== want.color || layerWrong) corrupted++;
     }
   }
   let lost = 0;
@@ -43,7 +47,7 @@ export function auditEvents(entries, manifest, { pixelFor } = {}) {
       if (lostSample.length < SAMPLE) lostSample.push(id);
     }
   }
-  return { total: entries.length, lost, lostSample, duplicated, outOfOrder, unexpected, unreadable, corrupted, ok: !lost && !duplicated && !outOfOrder && !unexpected && !unreadable && !corrupted };
+  return { total: entries.length, versions, lost, lostSample, duplicated, outOfOrder, unexpected, unreadable, corrupted, ok: !lost && !duplicated && !outOfOrder && !unexpected && !unreadable && !corrupted };
 }
 
 /** Reads the log in order: [{ id, event }], up to and including `upToId` when given. event is null for an entry that cannot be used. */

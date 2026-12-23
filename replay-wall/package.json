@@ -6,9 +6,12 @@
     "start": "node start.js",
     "reset": "node reset.js",
     "bench": "node bench.js",
-    "test": "node --test --test-concurrency=1 \"test/**/*.test.js\""
+    "test": "node --test --test-concurrency=1 \"test/**/*.test.js\"",
+    "schemas:check": "node schemas-cli.js check",
+    "schemas:lock": "node schemas-cli.js lock"
   },
   "dependencies": {
+    "ajv": "^8.20.0",
     "redis": "^6.4.0"
   }
 }

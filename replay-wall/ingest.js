@@ -1,7 +1,7 @@
 import http from 'node:http';
 import { key } from './config.js';
 import { connect } from './redis.js';
-import { validateEvent } from './validate.js';
+import { validateEvent } from './schemas.js';
 
 const MAX_BODY = 1_000_000;
 const MAX_BATCH = 5000;
@@ -34,9 +34,9 @@ export async function startIngest({ port = 0, url } = {}) {
         const problem = validateEvent(batch[i]);
         if (problem) return reply(res, 400, { error: `event ${i}: ${problem}` });
       }
-      // one transaction: the batch is stored completely or not at all, in order. Only the known fields are stored.
+      // one transaction: the batch is stored completely or not at all, in order. Events are stored as they were sent (their schema allows no unknown fields).
       const tx = redis.multi();
-      for (const { type, v, eventId, ts, x, y, color } of batch) tx.xAdd(key.stream, '*', { e: JSON.stringify({ type, v, eventId, ts, x, y, color }) });
+      for (const event of batch) tx.xAdd(key.stream, '*', { e: JSON.stringify(event) });
       await tx.exec();
       reply(res, 202, { accepted: batch.length });
     } catch (err) {

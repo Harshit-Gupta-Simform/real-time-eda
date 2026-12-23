@@ -11,7 +11,7 @@ before(async () => { redis = await connect(); });
 after(async () => { await clearNamespace(redis); await redis.quit(); });
 beforeEach(() => clearNamespace(redis));
 
-const msg = (id, x, y, color, extra = {}) => ({ id, message: { e: JSON.stringify({ type: 'PixelPlaced', v: 1, eventId: `m:${id}`, ts: 0, x, y, color, ...extra }) } });
+const msg = (id, x, y, color, extra = {}) => ({ id, message: { e: JSON.stringify({ type: 'PixelPlaced', v: 1, eventId: `m:${id.replace("-", "")}`, ts: 0, x, y, color, ...extra }) } });
 const A = [msg('1000-0', 1, 1, 1), msg('1000-1', 1, 1, 2)];
 const B = [msg('2000-0', 1, 1, 3)];
 

@@ -1,0 +1,21 @@
+{
+  "title": "PixelPlaced v2",
+  "description": "Someone painted one pixel of the canvas. v2 adds an optional layer (0 to 3). A v1 event reads as layer 0.",
+  "type": "object",
+  "required": ["type", "v", "eventId", "ts", "x", "y", "color"],
+  "additionalProperties": false,
+  "properties": {
+    "type": { "const": "PixelPlaced" },
+    "v": { "const": 2 },
+    "eventId": { "type": "string", "pattern": "^.+:[0-9]+$", "description": "<painter>:<that painter's own running number>" },
+    "ts": { "type": "number", "description": "when the painter made the event, in ms since 1970" },
+    "x": { "type": "integer", "minimum": 0, "maximum": 511 },
+    "y": { "type": "integer", "minimum": 0, "maximum": 511 },
+    "color": { "type": "integer", "minimum": 0, "maximum": 15 },
+    "layer": { "type": "integer", "minimum": 0, "maximum": 3, "description": "left out means layer 0" }
+  },
+  "examples": [
+    { "type": "PixelPlaced", "v": 2, "eventId": "b0:2", "ts": 1797930000500, "x": 41, "y": 12, "color": 3, "layer": 2 },
+    { "type": "PixelPlaced", "v": 2, "eventId": "b0:3", "ts": 1797930000900, "x": 42, "y": 12, "color": 3 }
+  ]
+}
