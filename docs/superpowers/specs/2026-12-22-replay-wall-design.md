@@ -1,6 +1,6 @@
 # Replay Wall: design
 
-Status: draft for approval. Nothing is built yet. Every number below is a target, not a result.
+Status: built (all six steps). The numbers below are targets; measured results are in `replay-wall/reports/`.
 
 ## 1. Intent and why
 
