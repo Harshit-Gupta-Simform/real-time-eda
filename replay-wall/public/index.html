@@ -94,6 +94,7 @@ async function reload() {
     }
   } finally { loading = false; }
   redraw();
+  show();
   if (state.stale) { await new Promise((r) => setTimeout(r, 200)); reload(); }
 }
 
