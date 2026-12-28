@@ -127,19 +127,23 @@ $('c').addEventListener('click', async (e) => {
 let range = { firstMs: null, lastMs: null };
 $('replayOn').onchange = async (e) => {
   replaying = e.target.checked;
+  clearTimeout(pending); asked++;
   $('slider').disabled = !replaying;
   if (replaying) { range = await (await fetch('/range')).json(); $('at').textContent = range.firstMs === null ? 'the log is empty' : 'move the slider'; } else { $('at').textContent = ''; $('info').textContent = ''; draw(state.canvas); }
 };
-let pending = null;
+let pending = null, asked = 0; // only the reply to the newest request may be drawn
 $('slider').oninput = () => {
   if (range.firstMs === null) return;
   const t = Math.round(range.firstMs + ((range.lastMs - range.firstMs) * $('slider').value) / 1000);
   $('at').textContent = new Date(t).toLocaleTimeString() + `.${String(t % 1000).padStart(3, '0')}`;
   clearTimeout(pending);
+  const mine = ++asked;
   pending = setTimeout(async () => {
     const res = await fetch(`/replay?at=${t}`);
     if (!res.ok) return;
-    draw(new Uint8Array(await res.arrayBuffer()));
+    const canvas = new Uint8Array(await res.arrayBuffer());
+    if (mine !== asked) return;
+    draw(canvas);
     $('info').textContent = `canvas as of log entry ${res.headers.get('x-applied-id')}`;
   }, 80);
 };

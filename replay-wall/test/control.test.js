@@ -65,5 +65,7 @@ test('each Socket.IO server reports how many browsers it holds', async () => {
     for (let i = 0; i < 100; i++) { s = await readStatus(redis); if (s.servers.length === 2 && s.servers.some((x) => x.connections === 1)) break; await new Promise((r) => setTimeout(r, 50)); }
     assert.equal(s.servers.length, 2);
     assert.equal(s.servers.reduce((a, x) => a + x.connections, 0), 1);
+    // a server that dies must not stay in Redis: every entry expires unless its server keeps reporting
+    for (const ttl of await redis.hTTL(key.conns, s.servers.map((x) => String(x.pid)))) assert.ok(ttl > 0, `entry without an expiry (${ttl})`);
   } finally { viewer.close(); await wall.close(); }
 });

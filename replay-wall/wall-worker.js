@@ -22,7 +22,8 @@ process.off('message', keep);
 for (const [message, socket] of early) process.emit('message', message, socket);
 io.on('connection', (socket) => socket.emit('hello', { pid: process.pid })); // lets a viewer (and the chaos script) know which server it is on
 // for the control room: how many browsers this server holds
-const report = () => redis.hSet(key.conns, String(process.pid), JSON.stringify({ n: io.engine.clientsCount, at: Date.now() })).catch((err) => console.error(`wall: ${err.message}`));
+// the entry expires, so a server that dies leaves nothing behind (needs Redis 7.4)
+const report = () => redis.multi().hSet(key.conns, String(process.pid), JSON.stringify({ n: io.engine.clientsCount, at: Date.now() })).hExpire(key.conns, String(process.pid), 10).exec().catch((err) => console.error(`wall: ${err.message}`));
 report();
 setInterval(report, 1000);
 process.send('ready');
