@@ -1,0 +1,101 @@
+{
+  "at": "2026-12-28T06:58:52.186Z",
+  "target": {
+    "rate": 1000,
+    "seconds": 300,
+    "viewers": 30,
+    "bots": 200,
+    "senders": 4,
+    "servers": 3
+  },
+  "hardware": {
+    "cpu": "13th Gen Intel(R) Core(TM) i5-13420H",
+    "cores": 12,
+    "memGB": 15,
+    "node": "v25.9.0",
+    "redis": "7.4.8",
+    "note": "load generator, all server processes, the viewers and Redis share this machine"
+  },
+  "load": {
+    "sent": 300000,
+    "errors": 0,
+    "maybe": 0,
+    "achievedRate": 1000
+  },
+  "viewersBefore": {
+    "898484": 10,
+    "898485": 10,
+    "898492": 10
+  },
+  "kills": [],
+  "viewers": {
+    "total": 30,
+    "matchingLiveCanvas": 30,
+    "connectedAtEnd": 30,
+    "canvasLoadsMin": 1,
+    "canvasLoadsMax": 1,
+    "settleSecondsAfterLoad": 1.16,
+    "lagMs": {
+      "batches": 178920,
+      "p50": 53,
+      "p99": 59,
+      "max": 114,
+      "note": "from the newest log entry of a batch being written to the batch reaching a viewer"
+    },
+    "longestPauseMs": {
+      "max": 593,
+      "note": "longest time any viewer went without a batch (normally one every 50 ms); shows what the kills cost"
+    }
+  },
+  "projector": {
+    "applied": 300000,
+    "skipped": 0,
+    "latencyMs": {
+      "p50": 0,
+      "p99": 1
+    }
+  },
+  "audit": {
+    "total": 300000,
+    "lost": 0,
+    "duplicated": 0,
+    "outOfOrder": 0,
+    "unexpected": 0,
+    "unreadable": 0,
+    "corrupted": 0,
+    "caughtUp": true,
+    "ok": true
+  },
+  "jobs": {
+    "snapshots": 30,
+    "frames": 10,
+    "gaveUp": 50,
+    "recentAttempts": {
+      "moderation": {
+        "ok": 0,
+        "failed": 14
+      },
+      "snapshot": {
+        "ok": 1,
+        "failed": 4
+      },
+      "frame": {
+        "ok": 1,
+        "failed": 0
+      }
+    }
+  },
+  "replay": {
+    "fromZeroMatches": true,
+    "fromSnapshotMatches": true,
+    "fromZero": {
+      "ms": 878,
+      "entries": 300000
+    },
+    "fromSnapshot": {
+      "ms": 18,
+      "entries": 7584
+    }
+  },
+  "ok": true
+}

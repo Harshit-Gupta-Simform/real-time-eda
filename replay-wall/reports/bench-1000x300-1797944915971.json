@@ -1,0 +1,95 @@
+{
+  "at": "2026-12-22T13:08:35.969Z",
+  "target": {
+    "rate": 1000,
+    "seconds": 300,
+    "bots": 200,
+    "senders": 4
+  },
+  "hardware": {
+    "cpu": "13th Gen Intel(R) Core(TM) i5-13420H",
+    "cores": 12,
+    "memGB": 15,
+    "node": "v25.9.0",
+    "redis": "7.4.8",
+    "note": "load generator, ingest, projector and Redis share this machine"
+  },
+  "load": {
+    "sent": 300000,
+    "errors": 0,
+    "maybe": 0,
+    "seconds": 300.01,
+    "achievedRate": 1000
+  },
+  "projector": {
+    "applied": 300000,
+    "skipped": 0,
+    "p50Ms": 0,
+    "p99Ms": 1,
+    "drainSecondsAfterLoad": 0.91
+  },
+  "replay": {
+    "snapshotEverySeconds": 10,
+    "checksDuringLoad": 30,
+    "checksTookMs": [
+      3,
+      2,
+      1,
+      1,
+      2,
+      1,
+      1,
+      6,
+      3,
+      0,
+      1,
+      2,
+      1,
+      1,
+      1,
+      1,
+      2,
+      1,
+      6,
+      1,
+      1,
+      1,
+      1,
+      1,
+      6,
+      1,
+      1,
+      1,
+      1,
+      1
+    ],
+    "checksDuringLoadOk": 30,
+    "final": {
+      "appliedId": "1797944914529-1",
+      "snapshotId": "1797944914522-0",
+      "fromZeroMatches": true,
+      "fromSnapshotMatches": true,
+      "ok": true,
+      "fromZero": {
+        "ms": 524,
+        "entries": 300000
+      },
+      "fromSnapshot": {
+        "ms": 1,
+        "entries": 4
+      }
+    }
+  },
+  "audit": {
+    "total": 300000,
+    "lost": 0,
+    "duplicated": 0,
+    "outOfOrder": 0,
+    "unexpected": 0,
+    "unreadable": 0,
+    "corrupted": 0,
+    "caughtUp": true,
+    "canvasMatchesRebuild": true,
+    "ok": true
+  }
+}

@@ -1,0 +1,59 @@
+{
+  "at": "2026-12-22T10:39:06.940Z",
+  "target": {
+    "rate": 1000,
+    "seconds": 60,
+    "bots": 200,
+    "senders": 4
+  },
+  "hardware": {
+    "cpu": "13th Gen Intel(R) Core(TM) i5-13420H",
+    "cores": 12,
+    "memGB": 15,
+    "node": "v25.9.0",
+    "redis": "7.4.8",
+    "note": "load generator, ingest, projector and Redis share this machine"
+  },
+  "load": {
+    "sent": 60000,
+    "errors": 0,
+    "seconds": 60.02,
+    "achievedRate": 1000
+  },
+  "projector": {
+    "applied": 60000,
+    "p50Ms": 0,
+    "p99Ms": 1,
+    "drainSecondsAfterLoad": 0.17
+  },
+  "replay": {
+    "snapshotEverySeconds": 10,
+    "checksDuringLoad": 6,
+    "checksDuringLoadOk": 6,
+    "final": {
+      "appliedId": "1797935946530-3",
+      "snapshotId": "1797935946530-3",
+      "fromZeroMatches": true,
+      "fromSnapshotMatches": true,
+      "ok": true,
+      "fromZero": {
+        "ms": 111,
+        "entries": 60000
+      },
+      "fromSnapshot": {
+        "ms": 2,
+        "entries": 0
+      }
+    }
+  },
+  "audit": {
+    "total": 60000,
+    "lost": 0,
+    "duplicated": 0,
+    "outOfOrder": 0,
+    "unexpected": 0,
+    "caughtUp": true,
+    "canvasMatchesRebuild": true,
+    "ok": true
+  }
+}

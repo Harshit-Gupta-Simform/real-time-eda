@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mini booking system</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1c2430; --mute:#667085; --line:#d9dee7; --accent:#2457d6; --ok:#157f3b; --bad:#b42318; --warn:#b54708; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#12161c; --card:#1b212a; --ink:#e7ebf1; --mute:#98a2b3; --line:#2f3947; --accent:#7aa2ff; --ok:#4cc27a; --bad:#ff7b72; --warn:#f0a95a; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.45 system-ui, sans-serif; }
+  main { max-width:920px; margin:0 auto; padding:16px; display:grid; gap:14px; }
+  header { display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; }
+  h1 { font-size:20px; margin:0; } h2 { font-size:15px; margin:0 0 10px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; }
+  .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  input, select, button { font:inherit; color:inherit; background:var(--card); border:1px solid var(--line); border-radius:6px; padding:6px 10px; }
+  input { min-width:0; } button { cursor:pointer; } button.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
+  button:disabled { opacity:.5; cursor:default; }
+  .mute { color:var(--mute); } .ok { color:var(--ok); } .bad { color:var(--bad); } .warn { color:var(--warn); }
+  .seats { font-size:18px; font-weight:600; }
+  .attendee input[name=name] { flex:2 1 160px; } .attendee input[name=code] { flex:1 1 110px; }
+  .flags label { display:inline-flex; gap:6px; align-items:center; margin-right:14px; }
+  .steps { display:flex; flex-wrap:wrap; gap:6px; margin:6px 0; }
+  .step { padding:3px 10px; border-radius:999px; border:1px solid var(--line); color:var(--mute); }
+  .step.on { background:var(--accent); border-color:var(--accent); color:#fff; } .step.bad { background:var(--bad); border-color:var(--bad); color:#fff; } .step.warn { background:var(--warn); border-color:var(--warn); color:#fff; }
+  #log { height:240px; overflow:auto; background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:6px 10px; font:13px/1.5 ui-monospace, monospace; }
+  #log div.me { font-weight:600; } #log div.demo { color:var(--warn); }
+  ul { list-style:none; margin:0; padding:0; } li.booking { padding:6px 0; border-top:1px solid var(--line); cursor:pointer; }
+  li.booking:first-child { border-top:0; }
+  .chip { display:inline-block; padding:2px 10px; border-radius:999px; background:var(--warn); color:#fff; margin-right:6px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Mini booking system</h1>
+    <div class="row">
+      <span id="who" class="mute"></span>
+      <select id="user"><option>alice</option><option>bob</option><option>carol</option></select>
+      <button id="login" class="primary">Log in</button>
+      <button id="logout" hidden>Log out</button>
+      <span class="seats" id="seats">Seats left: …</span>
+    </div>
+  </header>
+
+  <section class="card" id="app" hidden>
+    <h2>Book tickets</h2>
+    <div id="attendees"></div>
+    <div class="row"><button id="add">+ add attendee</button><span class="mute">1 to 4 people. Codes: SAVE10 (10% off), HALF (50% off). 100.00 per person.</span></div>
+
+    <div id="demo" hidden>
+      <h2 style="margin-top:14px">Simulate (demo only)</h2>
+      <div class="flags" id="flags"></div>
+      <div class="row" style="margin-top:8px">
+        <span>Stop a service:</span>
+        <select id="svc"><option>tickets</option><option>seats</option><option>orchestrator</option><option>payments</option></select>
+        <select id="secs"><option>5</option><option>10</option><option>20</option></select><span>seconds</span>
+        <button id="stop">Stop</button>
+        <button id="replay">Replay failed messages</button>
+        <button id="reset-seats">Reset seats</button>
+        <span id="stopped"></span>
+      </div>
+    </div>
+
+    <div class="row" style="margin-top:14px"><button id="book" class="primary">Book</button><span id="msg" class="bad"></span></div>
+  </section>
+
+  <section class="card" id="live" hidden>
+    <h2>Booking <span id="bid" class="mute"></span></h2>
+    <div class="steps" id="steps"></div>
+    <div id="reason" class="mute"></div>
+    <h2 style="margin-top:12px">Event log (live) <button id="clear-log">Clear log</button></h2>
+    <div id="log"></div>
+  </section>
+
+  <section class="card" id="mine" hidden>
+    <h2>My bookings</h2>
+    <ul id="list"></ul>
+  </section>
+</main>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+'use strict';
+// Everything that comes from a user or from the server is put on the page with textContent, never innerHTML.
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const n = document.createElement(tag); Object.assign(n, props); n.append(...kids); return n; };
+const FLAGS = { paymentDeclines: 'payment declines', ticketFails: 'ticket fails', refundFails: 'refund fails', ticketsDown: 'tickets down', killPaymentsCopy: 'kill a Payments copy' };
+const DONE = ['CONFIRMED', 'CANCELLED', 'REJECTED'];
+
+let token = null, socket = null, demo = false, current = null;
+let lastKey = null, lastSig = null, lastBooking = null; // idempotency: the same click on the same form reuses the key
+const bookings = new Map();
+const stopped = new Set();
+
+const store = { get: () => { try { return sessionStorage.getItem('token'); } catch { return null; } }, set: (v) => { try { v ? sessionStorage.setItem('token', v) : sessionStorage.removeItem('token'); } catch {} } };
+
+async function api(path, { method = 'GET', body, headers = {} } = {}) {
+  const res = await fetch(path, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}), ...headers }, body: body ? JSON.stringify(body) : undefined });
+  return { status: res.status, body: await res.json().catch(() => ({})) };
+}
+
+// ───────── session ─────────
+async function start(newToken, name) {
+  token = newToken; store.set(token);
+  $('who').textContent = `logged in as ${name}`;
+  for (const id of ['login', 'user']) $(id).hidden = true;
+  $('logout').hidden = false;
+  for (const id of ['app', 'live', 'mine']) $(id).hidden = false;
+  socket = io({ auth: { token } });
+  socket.on('connect_error', (e) => { if (e.message === 'unauthorized') logout(); });
+  socket.on('seats', (s) => showSeats(s.available));
+  socket.on('booking', (b) => { merge(b); });
+  socket.on('log', addLog);
+  socket.on('service', (s) => { s.stopped ? stopped.add(s.service) : stopped.delete(s.service); showStopped(); });
+  const list = await api('/bookings');
+  if (list.status === 401) return logout();
+  list.body.forEach((b) => bookings.set(b.id, b));
+  current = list.body[0]?.id ?? null;
+  renderAll();
+  if (demo) { const st = await api('/demo/state'); (st.body.stopped ?? []).forEach((s) => stopped.add(s)); showStopped(); }
+}
+function logout() {
+  token = null; store.set(null); socket?.close();
+  location.reload();
+}
+$('login').onclick = async () => {
+  const user = $('user').value;
+  const res = await api('/login', { method: 'POST', body: { user } });
+  if (res.status === 200) start(res.body.token, res.body.user);
+};
+$('logout').onclick = logout;
+
+// ───────── seats and demo controls ─────────
+function showSeats(n) { $('seats').textContent = `Seats left: ${n ?? '—'}`; }
+async function init() {
+  const s = await api('/seats');
+  showSeats(s.body.available);
+  demo = !!s.body.demo;
+  $('demo').hidden = !demo;
+  $('flags').replaceChildren(...Object.entries(FLAGS).map(([f, label]) => el('label', {}, el('input', { type: 'checkbox', id: `f-${f}` }), label)));
+  addAttendee();
+  const saved = store.get();
+  if (saved) { try { await start(saved, JSON.parse(atob(saved.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).sub); } catch { store.set(null); } }
+}
+function showStopped() { $('stopped').replaceChildren(...[...stopped].map((s) => el('span', { className: 'chip', textContent: `${s} stopped` }))); }
+$('stop').onclick = async () => {
+  const res = await api('/demo/stop', { method: 'POST', body: { service: $('svc').value, seconds: Number($('secs').value) } });
+  $('msg').textContent = res.status === 200 ? '' : (res.body.error ?? 'could not stop it');
+};
+$('clear-log').onclick = () => $('log').replaceChildren();
+$('reset-seats').onclick = async () => {
+  const res = await api('/demo/reset-seats', { method: 'POST' });
+  $('msg').textContent = res.status === 202 ? '' : (res.body.error ?? 'could not reset the seats');
+};
+$('replay').onclick = async () => {
+  const res = await api('/demo/replay', { method: 'POST' });
+  $('msg').textContent = res.status === 200 ? `replayed ${res.body.replayed} failed message(s)` : (res.body.error ?? 'replay failed');
+};
+
+// ───────── the form ─────────
+function addAttendee() {
+  const rows = $('attendees').children;
+  if (rows.length >= 4) return;
+  const row = el('div', { className: 'row attendee' },
+    el('input', { name: 'name', placeholder: 'Name', maxLength: 50 }),
+    el('input', { name: 'code', placeholder: 'Discount code (optional)', maxLength: 20 }),
+    el('button', { type: 'button', textContent: '✕', title: 'remove', onclick: () => { if ($('attendees').children.length > 1) row.remove(); } }));
+  row.style.marginBottom = '6px';
+  $('attendees').append(row);
+}
+$('add').onclick = addAttendee;
+
+$('book').onclick = async () => {
+  $('msg').textContent = '';
+  const attendees = [...$('attendees').children].map((r) => {
+    const code = r.querySelector('[name=code]').value.trim();
+    return { name: r.querySelector('[name=name]').value, ...(code ? { code } : {}) };
+  });
+  const simulate = demo ? Object.fromEntries(Object.keys(FLAGS).filter((f) => $(`f-${f}`).checked).map((f) => [f, true])) : {};
+  const body = { attendees, ...(Object.keys(simulate).length ? { simulate } : {}) };
+  const sig = JSON.stringify(body);
+  if (!lastKey || sig !== lastSig) { lastKey = crypto.randomUUID(); lastSig = sig; } // unchanged form while the booking runs = the same booking
+  $('book').disabled = true;
+  const res = await api('/bookings', { method: 'POST', body, headers: { 'idempotency-key': lastKey } });
+  $('book').disabled = false;
+  if (res.status === 422) { $('msg').textContent = res.body.errors.join('; '); return; }
+  if (res.status !== 200 && res.status !== 202) { $('msg').textContent = res.body.error ?? `error ${res.status}`; return; }
+  lastBooking = res.body.id; current = res.body.id;
+  bookings.set(res.body.id, { ...bookings.get(res.body.id), ...res.body, attendees });
+  renderAll();
+};
+
+// ───────── live updates ─────────
+function merge(update) {
+  bookings.set(update.id, { ...bookings.get(update.id), ...update });
+  if (update.id === lastBooking && DONE.includes(update.status)) lastKey = null; // finished: the next click is a NEW booking
+  renderAll();
+}
+function addLog(l) {
+  const t = new Date(l.at).toTimeString().slice(0, 8);
+  const mine = l.bookingId === current;
+  const line = el('div', { className: l.type === 'demo' ? 'demo' : mine ? 'me' : '', textContent: `${t}  ${l.bookingId ? `${l.bookingId}  ` : ''}${l.text}` });
+  $('log').append(line);
+  $('log').scrollTop = $('log').scrollHeight;
+}
+
+// ───────── drawing ─────────
+const FORWARD = ['PENDING', 'SEATS HELD', 'PAID', 'CONFIRMED'];
+function renderAll() {
+  const b = bookings.get(current);
+  $('bid').textContent = b ? b.id : '';
+  const steps = [];
+  if (b) {
+    const i = FORWARD.indexOf(b.status);
+    if (i >= 0) steps.push(...FORWARD.map((s, k) => el('span', { className: `step ${k <= i ? 'on' : ''}`, textContent: s })));
+    else if (b.status === 'REJECTED') steps.push(el('span', { className: 'step bad', textContent: 'REJECTED' }));
+    else steps.push(el('span', { className: 'step warn', textContent: b.needsAttention ? 'CANCELLING (needs attention)' : b.status }));
+  }
+  $('steps').replaceChildren(...steps);
+  $('reason').textContent = b?.reason ? `Reason: ${b.reason}` : '';
+  $('list').replaceChildren(...[...bookings.values()].sort((a, c) => (c.createdAt ?? '').localeCompare(a.createdAt ?? '')).map((x) =>
+    el('li', { className: 'booking', onclick: () => { current = x.id; renderAll(); } },
+      el('strong', { textContent: x.id }), ` ${x.status}${x.needsAttention ? ' (needs attention)' : ''}`,
+      el('span', { className: 'mute', textContent: `  ${x.totalCents != null ? (x.totalCents / 100).toFixed(2) : ''}  ${(x.attendees ?? []).map((a) => a.name).join(', ')}` }))));
+}
+
+init();
+</script>
+</body>
+</html>

@@ -1,0 +1,82 @@
+{
+  "at": "2026-12-23T12:00:52.363Z",
+  "target": {
+    "rate": 1000,
+    "seconds": 300,
+    "viewers": 30,
+    "bots": 200,
+    "senders": 4,
+    "servers": 3
+  },
+  "hardware": {
+    "cpu": "13th Gen Intel(R) Core(TM) i5-13420H",
+    "cores": 12,
+    "memGB": 15,
+    "node": "v25.9.0",
+    "redis": "7.4.8",
+    "note": "load generator, all server processes, the viewers and Redis share this machine"
+  },
+  "load": {
+    "sent": 300000,
+    "errors": 0,
+    "maybe": 0,
+    "achievedRate": 1000
+  },
+  "viewersBefore": {
+    "2352554": 10,
+    "2352555": 10,
+    "2352556": 10
+  },
+  "kills": [
+    {
+      "what": "socket.io server",
+      "pid": 2352554,
+      "atSeconds": 75
+    },
+    {
+      "what": "fanout worker",
+      "pid": 2352521,
+      "atSeconds": 150
+    },
+    {
+      "what": "projector",
+      "pid": 2352520,
+      "atSeconds": 225
+    }
+  ],
+  "viewers": {
+    "total": 30,
+    "matchingLiveCanvas": 30,
+    "connectedAtEnd": 30,
+    "canvasLoadsMin": 1,
+    "canvasLoadsMax": 2,
+    "settleSecondsAfterLoad": 1.37,
+    "lagMs": {
+      "batches": 178526,
+      "p50": 53,
+      "p99": 58,
+      "max": 127,
+      "note": "from the newest log entry of a batch being written to the batch reaching a viewer"
+    },
+    "longestPauseMs": {
+      "max": 677,
+      "note": "longest time any viewer went without a batch (normally one every 50 ms); shows what the kills cost"
+    }
+  },
+  "projector": {
+    "applied": 300000,
+    "skipped": 0
+  },
+  "audit": {
+    "total": 300000,
+    "lost": 0,
+    "duplicated": 0,
+    "outOfOrder": 0,
+    "unexpected": 0,
+    "unreadable": 0,
+    "corrupted": 0,
+    "caughtUp": true,
+    "ok": true
+  },
+  "ok": true
+}

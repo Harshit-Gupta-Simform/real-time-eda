@@ -1,0 +1,78 @@
+{
+  "at": "2026-12-23T11:54:45.748Z",
+  "target": {
+    "rate": 1000,
+    "seconds": 20,
+    "viewers": 12,
+    "bots": 200,
+    "senders": 4,
+    "servers": 3
+  },
+  "hardware": {
+    "cpu": "13th Gen Intel(R) Core(TM) i5-13420H",
+    "cores": 12,
+    "memGB": 15,
+    "node": "v25.9.0",
+    "redis": "7.4.8",
+    "note": "load generator, all server processes, the viewers and Redis share this machine"
+  },
+  "load": {
+    "sent": 20000,
+    "errors": 0,
+    "maybe": 0,
+    "achievedRate": 1000
+  },
+  "viewersBefore": {
+    "2345583": 4,
+    "2345584": 4,
+    "2345585": 4
+  },
+  "kills": [
+    {
+      "what": "socket.io server",
+      "pid": 2345583,
+      "atSeconds": 5
+    },
+    {
+      "what": "fanout worker",
+      "pid": 2345551,
+      "atSeconds": 10
+    },
+    {
+      "what": "projector",
+      "pid": 2345550,
+      "atSeconds": 15
+    }
+  ],
+  "viewers": {
+    "total": 12,
+    "matchingLiveCanvas": 12,
+    "connectedAtEnd": 12,
+    "canvasLoadsMin": 1,
+    "canvasLoadsMax": 2,
+    "settleSecondsAfterLoad": 0.18,
+    "lagMs": {
+      "batches": 4615,
+      "p50": 52,
+      "p99": 61,
+      "max": 123,
+      "note": "log entry written to batch received by a viewer; includes batches delayed by the kills"
+    }
+  },
+  "projector": {
+    "applied": 20000,
+    "skipped": 0
+  },
+  "audit": {
+    "total": 20000,
+    "lost": 0,
+    "duplicated": 0,
+    "outOfOrder": 0,
+    "unexpected": 0,
+    "unreadable": 0,
+    "corrupted": 0,
+    "caughtUp": true,
+    "ok": true
+  },
+  "ok": true
+}
