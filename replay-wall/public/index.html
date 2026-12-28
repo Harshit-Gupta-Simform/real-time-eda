@@ -30,11 +30,10 @@
 </div>
 <script src="/socket.io/socket.io.js"></script>
 <script type="module">
-import { WallState } from './wallstate.js';
+import { WallState, PALETTE } from './wallstate.js';
 // io comes from the Socket.IO client script above
 
 const SIZE = 512;
-const PALETTE = ['#000000', '#ffffff', '#9d9d9d', '#be2633', '#e06f8b', '#493c2b', '#a46422', '#eb8931', '#f7e26b', '#a3ce27', '#44891a', '#2f484e', '#1b2632', '#005784', '#31a2f2', '#b2dcef'];
 const ingestPort = new URLSearchParams(location.search).get('ingest') ?? '4000';
 const ingestUrl = `http://${location.hostname}:${ingestPort}/events`;
 const $ = (id) => document.getElementById(id);

@@ -1,5 +1,6 @@
 // Live-wall proof run: the whole path (ingest, projector, fan-out worker, balancer with 3 Socket.IO servers) as separate processes,
-// many viewers connected, load running, and while it runs: one Socket.IO server is killed, then the fan-out worker, then the projector.
+// many viewers connected, load running, and while it runs: one Socket.IO server is killed, then the fan-out worker,
+// then the job worker, then the projector.
 // Afterwards every viewer's canvas must equal the live canvas and the audit must pass.
 // Usage: node chaos.js --rate 1000 --seconds 60 [--viewers 30] [--bots 200] [--senders 4]
 import { spawn } from 'node:child_process';
@@ -42,7 +43,7 @@ const percentile = (sorted, p) => sorted[Math.min(sorted.length - 1, Math.floor(
 let startedAt = Date.now();
 const connected = [];
 try {
-  for (const name of ['ingest', 'projector', 'fanout', 'wall']) supervise(name);
+  for (const name of ['ingest', 'projector', 'fanout', 'wall', 'jobs']) supervise(name);
   for (let i = 0; ; i++) { // wait until the ingest and the wall answer
     try { await fetch(`http://127.0.0.1:${INGEST_PORT}/events`); await fetch(`http://127.0.0.1:${WALL_PORT}/range`); break; } catch { if (i > 200) throw new Error('processes did not start'); await sleep(50); }
   }
@@ -55,6 +56,7 @@ try {
   const plan = [
     [seconds * 0.25, () => { const victim = connected[0].pid; if (parentOf(victim) !== procs.wall.pid) throw new Error('refusing to kill a process that is not a server of this run'); kill('socket.io server', victim); }],
     [seconds * 0.5, () => kill('fanout worker', procs.fanout.pid)],
+    [seconds * 0.6, () => kill('job worker', procs.jobs.pid)],
     [seconds * 0.75, () => kill('projector', procs.projector.pid)],
   ].map(([at, fn]) => sleep(at * 1000).then(fn));
   const load = await runLoad({ port: INGEST_PORT, rate, seconds, bots, senders });
@@ -92,7 +94,7 @@ try {
     projector: { applied: Number(stats.applied), skipped: Number(stats.skipped ?? 0) },
     audit: { total: audit.total, lost: audit.lost, duplicated: audit.duplicated, outOfOrder: audit.outOfOrder, unexpected: audit.unexpected, unreadable: audit.unreadable, corrupted: audit.corrupted, caughtUp: audit.caughtUp, ok: audit.ok },
   };
-  report.ok = audit.ok && !load.errors && matching === connected.length && report.viewers.connectedAtEnd === connected.length && killed.length === 3;
+  report.ok = audit.ok && !load.errors && matching === connected.length && report.viewers.connectedAtEnd === connected.length && killed.length === 4;
   mkdirSync(new URL('reports/', import.meta.url), { recursive: true });
   writeFileSync(new URL(`reports/chaos-${rate}x${seconds}-${Date.now()}.json`, import.meta.url), JSON.stringify(report, null, 2));
   console.log(JSON.stringify(report, null, 2));

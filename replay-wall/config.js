@@ -22,3 +22,6 @@ export const key = {
 export const WALL_PORT = Number(env.WALL_PORT) || 4001; // the Socket.IO servers (one port, shared through the sticky balancer)
 export const WALL_SERVERS = Number(env.WALL_SERVERS) || 3;
 key.fanout = `${NS}:fanout`; // id of the last log entry the fan-out worker has pushed to the Socket.IO servers
+key.frames = `${NS}:frames`; // hash: snapshot id -> that canvas as a PNG (base64)
+key.flags = `${NS}:flags`; // hash: painter -> what the moderation job saw. It only records; the canvas never changes
+key.jobHistory = `${NS}:jobhist`; // newest first: one entry per job attempt

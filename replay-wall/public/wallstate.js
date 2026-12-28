@@ -2,6 +2,8 @@
 // Rule: load the canvas together with the log id it is up to, then apply every pushed batch that continues from there.
 // A batch is { prev, upTo, px: [x, y, color, x, y, color, ...] } and covers the log entries after `prev` up to `upTo`.
 
+export const PALETTE = ['#000000', '#ffffff', '#9d9d9d', '#be2633', '#e06f8b', '#493c2b', '#a46422', '#eb8931', '#f7e26b', '#a3ce27', '#44891a', '#2f484e', '#1b2632', '#005784', '#31a2f2', '#b2dcef'];
+
 const num = (id) => id.split('-').map(Number);
 const after = (a, b) => { const [am, as] = num(a); const [bm, bs] = num(b); return am !== bm ? am > bm : as > bs; }; // is id a after id b?
 
