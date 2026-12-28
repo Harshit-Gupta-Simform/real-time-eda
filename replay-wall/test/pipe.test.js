@@ -149,3 +149,18 @@ test('the audit reports an event that disappeared from the log as lost', async (
     assert.equal(report.ok, false);
   } finally { await projector.stop(); await ingest.close(); }
 });
+
+test('ingest answers the browser preflight and allows the page (another port) to post', async () => {
+  const ingest = await startIngest();
+  try {
+    const pre = await fetch(`http://127.0.0.1:${ingest.port}/events`, { method: 'OPTIONS', headers: { origin: 'http://127.0.0.1:4001', 'access-control-request-method': 'POST', 'access-control-request-headers': 'content-type' } });
+    assert.equal(pre.status, 204);
+    assert.equal(pre.headers.get('access-control-allow-origin'), '*');
+    assert.match(pre.headers.get('access-control-allow-headers'), /content-type/i);
+    const ok = await post(ingest.port, [ev('c', 1, 1, 1, 1)]);
+    assert.equal(ok.headers.get('access-control-allow-origin'), '*');
+    const bad = await post(ingest.port, 'nope');
+    assert.equal(bad.status, 400);
+    assert.equal(bad.headers.get('access-control-allow-origin'), '*'); // the page must be able to read the error too
+  } finally { await ingest.close(); }
+});

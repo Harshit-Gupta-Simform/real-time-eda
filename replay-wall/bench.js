@@ -3,7 +3,6 @@
 // --switch <s>: the painters send v1 events until <s> seconds have passed and v2 events after that (a schema change while the load is running).
 // --snapshots <s>: every <s> seconds take a snapshot and check, while the load is running, that rebuilding from zero and from the newest snapshot gives the live canvas.
 import { spawn } from 'node:child_process';
-import { cpus, totalmem } from 'node:os';
 import { mkdirSync, writeFileSync } from 'node:fs';
 
 process.env.RW_NS ??= 'rwbench'; // its own namespace: never touches the running wall
@@ -18,6 +17,7 @@ const { runAudit } = await import('./audit.js');
 const { takeSnapshot } = await import('./snapshot.js');
 const { verifyRebuild } = await import('./replay.js');
 const { startChecks } = await import('./ticker.js');
+const { hardware } = await import('./hardware.js');
 
 const redis = await connect();
 await clearNamespace(redis);
@@ -44,7 +44,7 @@ try {
   const report = {
     at: new Date().toISOString(),
     target: { rate, seconds, bots, senders, switchToV2AfterSeconds: switchAfter },
-    hardware: { cpu: cpus()[0].model, cores: cpus().length, memGB: Math.round(totalmem() / 2 ** 30), node: process.version, redis: redisVersion, note: 'load generator, ingest, projector and Redis share this machine' },
+    hardware: { ...hardware(redisVersion), note: 'load generator, ingest, projector and Redis share this machine' },
     load: { sent: load.sent, errors: load.errors, maybe: load.manifest.maybe.length, seconds: Number(load.seconds.toFixed(2)), achievedRate: Math.round(load.achievedRate) },
     projector: { applied: Number(stats.applied), skipped: Number(stats.skipped ?? 0), p50Ms: Number(stats.p50Ms), p99Ms: Number(stats.p99Ms), drainSecondsAfterLoad: Number(drainSeconds.toFixed(2)) },
     replay: final && {

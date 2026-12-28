@@ -18,3 +18,7 @@ export const key = {
   snapshotIndex: `${NS}:snaps`, // sorted set of snapshot ids, scored by the millisecond of the id
   snapshotPrefix: `${NS}:snap:`, // <prefix><log id> holds the full canvas as it was after that log entry
 };
+
+export const WALL_PORT = Number(env.WALL_PORT) || 4001; // the Socket.IO servers (one port, shared through the sticky balancer)
+export const WALL_SERVERS = Number(env.WALL_SERVERS) || 3;
+key.fanout = `${NS}:fanout`; // id of the last log entry the fan-out worker has pushed to the Socket.IO servers

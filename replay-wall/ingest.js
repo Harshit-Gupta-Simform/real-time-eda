@@ -6,7 +6,9 @@ import { validateEvent } from './schemas.js';
 const MAX_BODY = 1_000_000;
 const MAX_BATCH = 5000;
 
-const reply = (res, status, body) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
+// Any origin may post: the page is served from another port, and a pixel is not a secret. (Restrict this if the wall is ever put on the internet.)
+const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type' };
+const reply = (res, status, body) => { res.writeHead(status, { 'content-type': 'application/json', ...CORS }); res.end(JSON.stringify(body)); };
 
 async function readBody(req) {
   let size = 0;
@@ -24,6 +26,7 @@ export async function startIngest({ port = 0, url } = {}) {
   const redis = await connect(url);
   const server = http.createServer(async (req, res) => {
     try {
+      if (req.method === 'OPTIONS' && req.url === '/events') { res.writeHead(204, CORS); return res.end(); } // the browser's question before a cross-port POST
       if (req.method !== 'POST' || req.url !== '/events') return reply(res, 404, { error: 'POST /events only' });
       let body;
       try { body = JSON.parse(await readBody(req)); } catch (err) { return reply(res, err.status ?? 400, { error: err.status ? err.message : 'body is not valid JSON' }); }
