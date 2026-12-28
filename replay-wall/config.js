@@ -25,3 +25,4 @@ key.fanout = `${NS}:fanout`; // id of the last log entry the fan-out worker has 
 key.frames = `${NS}:frames`; // hash: snapshot id -> that canvas as a PNG (base64)
 key.flags = `${NS}:flags`; // hash: painter -> what the moderation job saw. It only records; the canvas never changes
 key.jobHistory = `${NS}:jobhist`; // newest first: one entry per job attempt
+key.conns = `${NS}:conns`; // hash: Socket.IO server pid -> { n: browsers connected, at }

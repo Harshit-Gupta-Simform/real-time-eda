@@ -2,10 +2,12 @@ import { readFile } from 'node:fs/promises';
 import { SIZE, key } from './config.js';
 import { readConsistent } from './canvas.js';
 import { canvasAt } from './replay.js';
+import { newestFrame, readStatus } from './control.js';
 
 const FILES = { // the only files served: nothing is looked up from the request path
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/wallstate.js': ['wallstate.js', 'text/javascript; charset=utf-8'],
+  '/control': ['control.html', 'text/html; charset=utf-8'],
 };
 const ms = (id) => Number(id.split('-')[0]);
 
@@ -22,6 +24,16 @@ export function createHandler(redis) {
         const [file, type] = FILES[url.pathname];
         res.writeHead(200, { 'content-type': type, 'cache-control': 'no-store' });
         return res.end(await readFile(new URL(`public/${file}`, import.meta.url)));
+      }
+      if (url.pathname === '/status') {
+        res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+        return res.end(JSON.stringify(await readStatus(redis)));
+      }
+      if (url.pathname === '/frame') {
+        const png = await newestFrame(redis);
+        if (!png) return fail(res, 404, 'no frame yet');
+        res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'no-store' });
+        return res.end(png);
       }
       if (url.pathname === '/canvas') {
         const { canvas, appliedId } = await readConsistent(redis);

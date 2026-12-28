@@ -6,6 +6,7 @@
     "start": "node start.js",
     "reset": "node reset.js",
     "bench": "node bench.js",
+    "final": "node chaos.js --rate 1000 --seconds 300 --kills 0",
     "test": "node --test --test-concurrency=1 \"test/**/*.test.js\"",
     "schemas:check": "node schemas-cli.js check",
     "schemas:lock": "node schemas-cli.js lock"

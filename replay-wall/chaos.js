@@ -2,7 +2,9 @@
 // many viewers connected, load running, and while it runs: one Socket.IO server is killed, then the fan-out worker,
 // then the job worker, then the projector.
 // Afterwards every viewer's canvas must equal the live canvas and the audit must pass.
-// Usage: node chaos.js --rate 1000 --seconds 60 [--viewers 30] [--bots 200] [--senders 4]
+// With --kills 0 this is the scripted final run: nothing is killed, the job worker runs with injected failures (retries happen under load),
+// and at the end the canvas rebuilt from the log and from a snapshot must both equal the live one. The report is reports/final-*.json.
+// Usage: node chaos.js --rate 1000 --seconds 60 [--viewers 30] [--bots 200] [--senders 4] [--kills 0]
 import { spawn } from 'node:child_process';
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 
@@ -10,7 +12,8 @@ process.env.RW_NS ??= 'rwbench'; // its own namespace and ports: never touches a
 process.env.INGEST_PORT ??= '4100';
 process.env.WALL_PORT ??= '4101';
 const args = Object.fromEntries(process.argv.slice(2).reduce((a, x, i, all) => (x.startsWith('--') ? [...a, [x.slice(2), Number(all[i + 1])]] : a), []));
-const { rate = 1000, seconds = 60, viewers: viewerCount = 30, bots = 200, senders = 4 } = args;
+const { rate = 1000, seconds = 60, viewers: viewerCount = 30, bots = 200, senders = 4, kills = 1 } = args;
+if (!kills) process.env.RW_FAIL ??= 'snapshot:2,moderation:always';
 
 const { NS, WALL_PORT, INGEST_PORT } = await import('./config.js');
 const { clearNamespace, connect } = await import('./redis.js');
@@ -19,6 +22,8 @@ const { runLoad, pixelFor } = await import('./loadgen.js');
 const { runAudit } = await import('./audit.js');
 const { connectViewer } = await import('./viewer.js');
 const { hardware } = await import('./hardware.js');
+const { verifyRebuild } = await import('./replay.js');
+const { readStatus } = await import('./control.js');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const redis = await connect();
@@ -53,12 +58,12 @@ try {
   console.log(`${viewerCount} viewers on servers ${JSON.stringify(perServer)}; load: ${rate}/s for ${seconds}s (namespace ${NS})`);
 
   startedAt = Date.now();
-  const plan = [
+  const plan = (kills ? [
     [seconds * 0.25, () => { const victim = connected[0].pid; if (parentOf(victim) !== procs.wall.pid) throw new Error('refusing to kill a process that is not a server of this run'); kill('socket.io server', victim); }],
     [seconds * 0.5, () => kill('fanout worker', procs.fanout.pid)],
     [seconds * 0.6, () => kill('job worker', procs.jobs.pid)],
     [seconds * 0.75, () => kill('projector', procs.projector.pid)],
-  ].map(([at, fn]) => sleep(at * 1000).then(fn));
+  ] : []).map(([at, fn]) => sleep(at * 1000).then(fn));
   const load = await runLoad({ port: INGEST_PORT, rate, seconds, bots, senders });
   await Promise.all(plan);
   const loadEndedAt = Date.now();
@@ -94,9 +99,16 @@ try {
     projector: { applied: Number(stats.applied), skipped: Number(stats.skipped ?? 0) },
     audit: { total: audit.total, lost: audit.lost, duplicated: audit.duplicated, outOfOrder: audit.outOfOrder, unexpected: audit.unexpected, unreadable: audit.unreadable, corrupted: audit.corrupted, caughtUp: audit.caughtUp, ok: audit.ok },
   };
-  report.ok = audit.ok && !load.errors && matching === connected.length && report.viewers.connectedAtEnd === connected.length && killed.length === 4;
+  const { jobs, snapshots, frames, latencyMs } = await readStatus(redis);
+  const rebuild = await verifyRebuild(redis);
+  const attempts = {}; // of the last attempts recorded, per job
+  for (const h of jobs.history) { const j = attempts[h.job] ??= { ok: 0, failed: 0 }; j[h.ok ? 'ok' : 'failed']++; }
+  report.projector.latencyMs = latencyMs;
+  report.jobs = { snapshots, frames, gaveUp: jobs.failed, recentAttempts: attempts };
+  report.replay = { fromZeroMatches: rebuild.fromZeroMatches, fromSnapshotMatches: rebuild.fromSnapshotMatches, fromZero: rebuild.fromZero, fromSnapshot: rebuild.fromSnapshot };
+  report.ok = audit.ok && !load.errors && matching === connected.length && report.viewers.connectedAtEnd === connected.length && killed.length === (kills ? 4 : 0) && rebuild.ok && (kills > 0 || report.load.achievedRate >= rate * 0.99);
   mkdirSync(new URL('reports/', import.meta.url), { recursive: true });
-  writeFileSync(new URL(`reports/chaos-${rate}x${seconds}-${Date.now()}.json`, import.meta.url), JSON.stringify(report, null, 2));
+  writeFileSync(new URL(`reports/${kills ? 'chaos' : 'final'}-${rate}x${seconds}-${Date.now()}.json`, import.meta.url), JSON.stringify(report, null, 2));
   console.log(JSON.stringify(report, null, 2));
   process.exitCode = report.ok ? 0 : 1;
 } finally {

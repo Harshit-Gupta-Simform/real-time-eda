@@ -1,0 +1,47 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Replay Wall control room</title>
+<style>
+  body { font: 14px system-ui, sans-serif; margin: 12px; background: #1b1b1f; color: #ddd; }
+  a { color: #31a2f2; }
+  .tiles { display: flex; flex-wrap: wrap; gap: 8px; }
+  .tile { background: #26262c; border-radius: 6px; padding: 8px 14px; min-width: 130px; }
+  .tile b { display: block; font-size: 22px; }
+  table { border-collapse: collapse; margin: 4px 0; }
+  td, th { border-bottom: 1px solid #333; padding: 3px 12px 3px 0; text-align: left; }
+  .bad { color: #e88; }
+  img { width: 256px; image-rendering: pixelated; border: 1px solid #444; }
+  #state { color: #9c9; }
+</style>
+<h3>Control room</h3>
+<p><a href="/">canvas</a> · <span id="state">loading...</span></p>
+<div class="tiles" id="tiles"></div>
+<h4>Socket.IO servers</h4><table id="servers"></table>
+<h4>Schema versions (newest 1000 events)</h4><table id="versions"></table>
+<h4>Jobs</h4><table id="counts"></table><table id="history"></table>
+<h4>Moderation flags</h4><table id="flags"></table>
+<h4>Newest timelapse frame</h4><img id="frame" alt="newest timelapse frame">
+<script type="module">
+const $ = (id) => document.getElementById(id);
+// painter names come from whoever posts events: only textContent, never innerHTML
+const el = (tag, text, cls) => { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; return e; };
+const table = (id, head, rows) => $(id).replaceChildren(...[head, ...rows].map((cells, i) => { const tr = document.createElement('tr'); tr.append(...cells.map((c) => el(i ? 'td' : 'th', c, c === 'failed' ? 'bad' : ''))); return tr; }));
+let last = null, frames = -1;
+async function tick() {
+  try {
+    const s = await (await fetch('/status')).json();
+    const rate = last ? Math.max(0, Math.round((s.applied - last.applied) / ((s.at - last.at) / 1000))) : 0;
+    last = s;
+    $('tiles').replaceChildren(...[['events/s', rate], ['applied', s.applied], ['latency p50 / p99', `${s.latencyMs.p50} / ${s.latencyMs.p99} ms`], ['projector lag', `${s.lagMs.projector} ms`], ['fan-out lag', `${s.lagMs.fanout} ms`], ['snapshots / frames', `${s.snapshots} / ${s.frames}`]].map(([name, value]) => { const d = el('div', name, 'tile'); d.append(el('b', value)); return d; }));
+    table('servers', ['process', 'browsers'], s.servers.map((x) => [x.pid, x.connections]));
+    table('versions', ['version', 'events'], Object.entries(s.versions).map(([v, n]) => [`v${v}`, n]));
+    table('counts', ['waiting', 'active', 'delayed (retry or next run)', 'failed (kept)'], [[s.jobs.waiting, s.jobs.active, s.jobs.delayed, s.jobs.failed]]);
+    table('history', ['time', 'job', 'attempt', 'result', 'next retry'], s.jobs.history.map((h) => [new Date(h.at).toLocaleTimeString(), h.job, h.attempt, h.ok ? 'ok' : 'failed', h.retryInMs ? `in ${h.retryInMs / 1000} s` : h.ok ? '' : 'none, gave up']));
+    table('flags', ['painter', 'events', 'out of'], s.flags.map((f) => [f.painter, f.count, f.of]));
+    if (s.frames && (s.frames !== frames || s.at % 30000 < 1000)) { frames = s.frames; $('frame').src = `/frame?t=${s.at}`; }
+    $('state').textContent = 'live';
+  } catch { $('state').textContent = 'cannot reach the wall, trying again...'; }
+  setTimeout(tick, 1000);
+}
+tick();
+</script>
